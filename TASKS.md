@@ -31,6 +31,7 @@
 | T26 | 高版本 Dev 发布 AS beta 并验证从 code62 升级链路 | done（AS 服务端/签名/链接已验；手机点击更新安装待用户验收） | 本文件 T26 方案段 | 2026-11-28 |
 | T27 | 移植密卡原作者仓库设置实时搜索 | done（单测/Dev 构建/仪器测试编译通过；Android 37 模拟器 Espresso 框架兼容阻塞设备断言） | [docs/tasks/T27-upstream-settings-search.md](docs/tasks/T27-upstream-settings-search.md) | 2026-11-28 |
 | T28 | 移植原仓附件面板更多入口与长按照片预览 | done（定向单测/Dev 构建/仪器测试编译通过；设备端交互待验） | [docs/tasks/T28-upstream-attachment-preview.md](docs/tasks/T28-upstream-attachment-preview.md) | 2026-11-28 |
+| T29 | 个人助手及关联展示残留的 Mika 文案改为如意 AI | done（真机主页面/资料弹窗已验；紧凑布局及剪贴板设备展示未验，未提交/发布） | [docs/tasks/T29-personal-brand-text.md](docs/tasks/T29-personal-brand-text.md) | 2026-11-30 |
 
 ## T26 方案与进度（AS beta 高版本升级验证）
 

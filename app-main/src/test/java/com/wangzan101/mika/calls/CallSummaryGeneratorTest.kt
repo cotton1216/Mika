@@ -25,6 +25,12 @@ class CallSummaryGeneratorTest {
         assertTrue(model.received.contains("请周五联系我"))
     }
 
+    @Test fun transcriptNamesAssistantAsRuyiAi() = runBlocking {
+        val model = FakeModel("{}")
+        CallSummaryGenerator.generate(model, listOf(CallTranscriptLine("assistant", "您好")))
+        assertTrue(model.received.contains("如意 AI: 您好"))
+    }
+
     @Test fun outgoingSummaryNamesTheOtherPartyAsRecipient() = runBlocking {
         val model = FakeModel("{}")
         CallSummaryGenerator.generate(model, listOf(CallTranscriptLine("caller", "你好")), CallDirection.OUTGOING)

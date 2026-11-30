@@ -25,7 +25,7 @@ internal object CallSummaryGenerator {
         val otherParty = if (direction == CallDirection.OUTGOING) "接听方" else "来电者"
         val input = transcript.asSequence().mapNotNull { line ->
             val text = line.text.trim().takeIf(String::isNotBlank) ?: return@mapNotNull null
-            "${if (line.role == "assistant") "Mika" else otherParty}: $text"
+            "${if (line.role == "assistant") "如意 AI" else otherParty}: $text"
         }.joinToString("\n").takeLast(MAX_INPUT_CHARS)
         if (input.isBlank()) return null
         val message = Message(Role.User, listOf(Part.Text(input)), Author.User)
