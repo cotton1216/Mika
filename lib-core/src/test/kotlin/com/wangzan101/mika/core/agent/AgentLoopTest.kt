@@ -489,6 +489,7 @@ class AgentLoopTest {
             override suspend fun complete(system: String, messages: List<Message>, tools: List<ToolSpec>): ModelReply = error("应走流式")
             override suspend fun completeStreaming(
                 system: String, messages: List<Message>, tools: List<ToolSpec>, onText: (String) -> Unit,
+                onThinking: (String) -> Unit,
             ): ModelReply {
                 requests += messages
                 if (requests.size == 1) {
@@ -520,6 +521,7 @@ class AgentLoopTest {
             override suspend fun complete(system: String, messages: List<Message>, tools: List<ToolSpec>): ModelReply = error("应走流式")
             override suspend fun completeStreaming(
                 system: String, messages: List<Message>, tools: List<ToolSpec>, onText: (String) -> Unit,
+                onThinking: (String) -> Unit,
             ): ModelReply {
                 if (calls++ > 0) {
                     onText(DONE)

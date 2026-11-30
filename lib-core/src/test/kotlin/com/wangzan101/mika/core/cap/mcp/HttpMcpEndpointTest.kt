@@ -1,5 +1,9 @@
 package com.wangzan101.mika.core.cap.mcp
 
+import com.wangzan101.mika.core.assembly.toolDispatcher
+import com.wangzan101.mika.core.model.Part
+import com.wangzan101.mika.core.tool.ActionPass
+import com.wangzan101.mika.core.tool.FakeScreen
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asCoroutineDispatcher
@@ -123,6 +127,36 @@ class HttpMcpEndpointTest {
         val callBody = callRequest.body.readUtf8()
         assertTrue(callBody.contains("tools/call"))
         assertTrue(callBody.contains("\"q\":\"x\""))
+    }
+
+    @Test(timeout = 20_000) fun referencedSchemaSurvivesHttpDiscoveryAndToolCall() = runBlocking {
+        server.dispatcher = object : okhttp3.mockwebserver.Dispatcher() {
+            override fun dispatch(request: okhttp3.mockwebserver.RecordedRequest): MockResponse {
+                val message = Json.parseToJsonElement(request.body.readUtf8()).jsonObject
+                val method = message.getValue("method").jsonPrimitive.content
+                val id = message["id"] ?: return MockResponse().setResponseCode(202)
+                val result = when (method) {
+                    "initialize" -> """{"protocolVersion":"2025-03-26","serverInfo":{"name":"schema-test"},"capabilities":{"tools":{}}}"""
+                    "tools/list" -> """{"tools":[{"name":"search","description":"Search","inputSchema":{"type":"object","${'$'}defs":{"Query":{"type":"object","properties":{"q":{"type":"string"}},"required":["q"]}},"properties":{"request":{"${'$'}ref":"#/${'$'}defs/Query"}},"required":["request"]}}]}"""
+                    "tools/call" -> {
+                        val params = message.getValue("params").jsonObject
+                        assertEquals("search", params.getValue("name").jsonPrimitive.content)
+                        assertEquals("news", params.getValue("arguments").jsonObject.getValue("request").jsonObject.getValue("q").jsonPrimitive.content)
+                        """{"content":[{"type":"text","text":"found news"}],"isError":false}"""
+                    }
+                    else -> error("Unexpected method: $method")
+                }
+                return json("""{"jsonrpc":"2.0","id":$id,"result":$result}""")
+            }
+        }
+        val endpoint = HttpMcpEndpoint.connect("demo", server.url("/mcp").toString(), timeoutSec = 5).getOrThrow()
+        val tools = toolDispatcher(FakeScreen(), mcpServers = listOf(McpConnection(endpoint)))
+        val schema = Json.parseToJsonElement(tools.definitions().single { it.name == "mcp_demo__search" }.parametersJsonSchema).jsonObject
+        assertEquals("object", schema.getValue("properties").jsonObject.getValue("request").jsonObject.getValue("type").jsonPrimitive.content)
+        assertFalse(schema.toString().contains("${'$'}ref"))
+        val result = tools.execute(Part.ToolCall("c", "mcp_demo__search", """{"request":{"q":"news"}}"""), ActionPass())
+        assertEquals("found news", result.observations.single().text)
+        assertEquals(4, server.requestCount)
     }
 
     @Test fun parsesSseResponses() = runBlocking {

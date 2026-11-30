@@ -91,7 +91,7 @@ class OpenAiCompatModelTest {
     @Test fun contextTooLongIsRecognizedWhenStreaming() = runTest {
         suspend fun streamError(resp: MockResponse): ModelError {
             server.enqueue(resp)
-            return try { model().completeStreaming("s", user, emptyList()) {}; throw AssertionError("no error") } catch (e: ModelError) { e }
+            return try { model().completeStreaming("s", user, emptyList(), onText = {}); throw AssertionError("no error") } catch (e: ModelError) { e }
         }
         assertTrue(streamError(MockResponse().setResponseCode(400).setBody("""{"error":{"code":400,"message":"request (25123 tokens) exceeds the available context size (16384 tokens), try increasing it","type":"exceed_context_size_error","n_prompt_tokens":25123,"n_ctx":16384}}""")) is ModelError.ContextTooLong)
         fun frame(message: String) = MockResponse().setHeader("Content-Type", "text/event-stream")

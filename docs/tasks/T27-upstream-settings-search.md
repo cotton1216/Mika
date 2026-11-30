@@ -1,0 +1,9 @@
+# T27 密卡原仓设置实时搜索
+
+- 日期：2026-11-28；操作人：AI 助手；本次 Commit ID 未提交（暂无 Commit ID）。原作者仓库 `origin=https://github.com/wangzan101/Mika`；上游功能提交 `22523295`，原代码负责人 wangzan101；本地 `SettingsScreen.kt` 原代码负责人以 git blame 为准，不将用户 fork 或先行通视为上游。
+- S0 目标与范围：在本地设置首页提供即时搜索、多词匹配、相关度排序、命中高亮和可见入口直达；保留原设置页面与数据、权限行为。只索引本地已有且当前可见的设置入口；本期不引入原仓 Plans/Files/Pause/Backup 页面，不改变 MainActivity 路由、接口、依赖，不提交、推送或发布。
+- S1 方案快照 v1：复用原仓搜索匹配思路，按本地 `SettingsScreen.kt` 的 Home、Advanced 入口及运行时可见条件适配 `SettingsSearch.kt`；首页 `SettingsContent` 切换结果与普通内容，搜索命中导航到已有页面或打开现有对话框；搜索框增加可选清除控件；最小增加中英文文案和匹配／可见性／界面测试。验收：搜索排序、高亮及可见性单测通过、Android UI 测试可编译、Dev 构建通过、`git diff --check`；设备点击、视觉与返回行为待实际运行测试确认。
+- 影响与依赖：改动设置页、复用搜索框、资源和测试，涉及三个以上文件；搜索结果状态仅在设置页面保存，不修改持久化数据、对外接口或权限。高级页代理、网页搜索、沙盒、MCP、Root、恢复、开发者入口须按现有可见条件显示；误索引会导致进入隐藏页面或无法返回。回滚仅撤回 T27 本批文件和代码片段，保留主树此前 T19–T26 及其他未提交修改。无外部依赖；真机或模拟器设备测试可用性是视觉验收阻塞。
+- S2 当前实施：`SettingsScreen.kt` 首页接入实时搜索并用现有 page / dialog 回调导航；新增 `SettingsSearch.kt` 匹配、索引和结果界面；`PageParts.kt` 搜索框清除按钮；values / values-zh 文案、单测及 Android UI 测试。任务索引映射按本地 Home / Advanced 的可见分支逐项核查。需复核自动归档、子页面返回与显示条件，避免遗漏或隐藏入口误显。
+- S3 验证（主代理复核）：JDK21 执行 `:app-main:testDebugUnitTest --tests com.wangzan101.mika.ui.SettingsSearchTest :app-main:assembleDebug :app-main:compileDebugAndroidTestKotlin -PdevInstall` 全部成功，日志 `/tmp/mika-t27-verify.log`；`git diff --check` 通过。原 SettingsScreen.kt 最近负责人 oymy（afe3da1a，2026-11-24）；本次提交日期 2026-11-28，Commit ID 未提交（暂无 Commit ID）。Android 设备端测试未运行，不宣称设备验收完成。
+- S4/S5 设备验证补记（2026-11-28）：`emulator-5554` 已启动完成（Android API 37）。实际运行 `:app-main:connectedDebugAndroidTest -PdevInstall -Pandroid.testInstrumentationRunnerArguments.class=com.wangzan101.mika.ui.SettingsScreenTest#searchFindsVisibleRowsAndClears`，测试在 Espresso 初始化输入注入时因 `InputManager.getInstance` 反射失败，尚未进入应用交互断言；日志 `/tmp/mika-t27-emulator-test.log`。属 Android 37 与当前 Espresso 测试框架兼容阻塞，不能据此判断搜索功能通过或失败；可在兼容较早系统镜像/真机补测。代码与自动化构建完成，尚未提交/发布；需重新安装包含 T27 的 Dev APK 才能在设备生效。任务状态仅以 [TASKS.md](../../TASKS.md) 的 T27 行为准。

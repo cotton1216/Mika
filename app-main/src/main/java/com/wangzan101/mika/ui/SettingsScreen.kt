@@ -72,7 +72,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** 设置里能进入的子页面;[Home] 是设置首页,[Advanced] 集中放置连接、维护和工程能力。 */
-private enum class SettingsPage { Home, Advanced, AppAccess, PhoneOps, Calls, Wechat, DuringWork, Capsule, Language, Notifications, Recommendations, Sandbox, Recovery, SelfCheck, ComputerAccess, McpServers, Root, Developer, RunStats }
+internal enum class SettingsPage { Home, Advanced, AppAccess, PhoneOps, Calls, Wechat, DuringWork, Capsule, Language, Notifications, Recommendations, Sandbox, Recovery, SelfCheck, ComputerAccess, McpServers, Root, Developer, RunStats }
 
 /**
  * 设置页:总状态卡 + 常用 / 我的数据 / 其他。高级与其他只增加一层,各子页返回来时的页面。
@@ -102,6 +102,7 @@ fun SettingsScreen(
     // 开发者选项里的「看图定位已验证」跟着看图模型(看图用主模型时是主模型那条配置)
     val visionConfig = remember(configs, roles) { store.configFor(ModelRole.Vision) }
     var page by rememberSaveable { mutableStateOf(SettingsPage.Home) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
     var explaining by remember { mutableStateOf<Problem?>(null) }
     // 「完全退出」先问一句:任务、胶囊和通知都会停
     var confirmingQuit by remember { mutableStateOf(false) }
@@ -166,9 +167,10 @@ fun SettingsScreen(
     )
     // 开发者选项只在调试版和性能测试版里列出:发布版的各开关按评测结果统一定默认值
     val showDeveloper = com.wangzan101.mika.record.DetailedTraces.supportedBuild
-    val toHome = { page = SettingsPage.Home }
+    val toHome = { page = SettingsPage.Home; searchQuery = "" }
     val toAdvanced = { page = SettingsPage.Advanced }
     val back = {
+        searchQuery = ""
         page = when (page) {
             SettingsPage.RunStats -> SettingsPage.Developer
             SettingsPage.SelfCheck -> SettingsPage.Recovery
@@ -179,14 +181,38 @@ fun SettingsScreen(
     }
 
     if (page != SettingsPage.Home) BackHandler { back() }
+    else if (searchQuery.isNotEmpty()) BackHandler { searchQuery = "" }
 
     val visiblePage = when {
         !showDeveloper && (page == SettingsPage.Developer || page == SettingsPage.RunStats) -> SettingsPage.Home
         page == SettingsPage.Root && !rootState.suPresent -> SettingsPage.Advanced
         else -> page
     }
+    val searchAvailable = SettingsSearchIndex.available(buildSet {
+        if (onOpenMemory != null) add(SettingsRequirement.Memory)
+        if (proxy != null) add(SettingsRequirement.Proxy)
+        if (webSearch != null) add(SettingsRequirement.WebSearch)
+        if (sandboxStatus !is SandboxStatus.Unsupported) add(SettingsRequirement.Sandbox)
+        if (mcpServers != null) add(SettingsRequirement.McpServers)
+        if (rootState.suPresent) add(SettingsRequirement.Root)
+        if (status.sdkInt >= Prerequisites.MIN_SDK) add(SettingsRequirement.Recovery)
+        if (showDeveloper) add(SettingsRequirement.Developer)
+    })
+    val openSearch: (SettingsDestination) -> Unit = { destination ->
+        when (destination) {
+            is SettingsDestination.Page -> page = destination.page
+            SettingsDestination.Models -> onOpenModels()
+            SettingsDestination.Memory -> onOpenMemory?.invoke()
+            SettingsDestination.AutoArchive -> editingAutoArchive = true
+            SettingsDestination.Proxy -> editingProxy = true
+            SettingsDestination.WebSearch -> editingSearch = true
+            SettingsDestination.About -> onOpenAbout()
+        }
+        searchQuery = ""
+    }
     when (visiblePage) {
         SettingsPage.Home -> SettingsContent(
+            searchQuery = searchQuery, onSearchQuery = { searchQuery = it }, searchAvailable = searchAvailable, onSearchOpen = openSearch,
             status = status, androidRelease = androidRelease,
             mainModel = roles.main?.let { id -> configs.firstOrNull { it.id == id } }?.let(ProviderConnection::displayName),
             onBack = onBack, onProblem = onProblem, onOpenModels = onOpenModels,
@@ -350,7 +376,7 @@ fun SettingsScreen(
 
 /** 不带状态的设置首页,便于测试。首页只列常用入口,高级能力统一从 [onOpenAdvanced] 进入。 */
 @Composable
-fun SettingsContent(
+internal fun SettingsContent(
     status: SystemStatus,
     androidRelease: String,
     /** 当前主模型的名字;没有可用的主模型时为空。 */
@@ -383,83 +409,92 @@ fun SettingsContent(
     /** 自动归档:多久没有新消息的对话自动归档;0 表示关闭。 */
     autoArchiveDays: Int = 0,
     onOpenAutoArchive: () -> Unit = {},
+    searchQuery: String = "",
+    onSearchQuery: (String) -> Unit = {},
+    searchAvailable: List<SettingsSearchEntry> = SettingsSearchIndex.available(emptySet()),
+    onSearchOpen: (SettingsDestination) -> Unit = {},
 ) {
     val check = Prerequisites.check(status, hasMainModel = mainModel != null)
-    PageScaffold(stringResource(R.string.settings_title), onBack) {
-        StatusSummary(check, onProblem)
+    PageScaffold(stringResource(R.string.settings_title), { if (searchQuery.isNotEmpty()) onSearchQuery("") else onBack() }) {
+        SettingsSearchBar(searchQuery, onSearchQuery)
+        if (searchQuery.isNotBlank()) {
+            SettingsSearchResults(searchQuery, searchAvailable, onSearchOpen)
+        } else {
+            StatusSummary(check, onProblem)
 
-        GroupLabel(stringResource(R.string.settings_basic))
-        GroupCard {
-            ListRow(MikaIcons.Spark, stringResource(R.string.settings_model), stringResource(R.string.settings_model_sub), first = true, onClick = onOpenModels) {
-                RowValue(mainModel ?: stringResource(R.string.settings_not_set))
-                RowChevron()
-            }
-            ListRow(MikaIcons.Phone, stringResource(R.string.settings_phone_ops), onClick = onOpenPhoneOps) {
-                PhoneOpsPill(status)
-                RowChevron()
-            }
-            ListRow(MikaIcons.Phone, stringResource(R.string.calls_title), stringResource(R.string.calls_entry_sub), onClick = onOpenCalls) { RowChevron() }
-            ListRow(MikaIcons.Chats, stringResource(R.string.wechat_title), stringResource(R.string.wechat_settings_sub), onClick = onOpenWechat) {
-                WechatEntryStatus(wechatState, wechatBound)
-                RowChevron()
-            }
-            ListRow(MikaIcons.Moon, stringResource(R.string.settings_during_work), stringResource(R.string.settings_during_work_sub), onClick = onOpenDuringWork) { RowChevron() }
-            ListRow(MikaIcons.Message, CapsuleSettingsCopy.TITLE, CapsuleSettingsCopy.SUBTITLE, onClick = onOpenCapsule) {
-                RowValue(CapsuleSettingsCopy.label(capsuleMode))
-                RowChevron()
-            }
-            ListRow(MikaIcons.Globe, stringResource(R.string.settings_language_appearance), onClick = onOpenLanguage) {
-                RowValue(languageLabel(language))
-                RowChevron()
-            }
-            onPersonalStart?.let { change ->
-                val label = stringResource(R.string.settings_personal_start)
-                ListRow(MikaIcons.Spark, label, stringResource(R.string.settings_personal_start_sub)) {
-                    MikaSwitch(personalStart, change, Modifier.semantics { contentDescription = label })
+            GroupLabel(stringResource(R.string.settings_basic))
+            GroupCard {
+                ListRow(MikaIcons.Spark, stringResource(R.string.settings_model), stringResource(R.string.settings_model_sub), first = true, onClick = onOpenModels) {
+                    RowValue(mainModel ?: stringResource(R.string.settings_not_set))
+                    RowChevron()
+                }
+                ListRow(MikaIcons.Phone, stringResource(R.string.settings_phone_ops), onClick = onOpenPhoneOps) {
+                    PhoneOpsPill(status)
+                    RowChevron()
+                }
+                ListRow(MikaIcons.Phone, stringResource(R.string.calls_title), stringResource(R.string.calls_entry_sub), onClick = onOpenCalls) { RowChevron() }
+                ListRow(MikaIcons.Chats, stringResource(R.string.wechat_title), stringResource(R.string.wechat_settings_sub), onClick = onOpenWechat) {
+                    WechatEntryStatus(wechatState, wechatBound)
+                    RowChevron()
+                }
+                ListRow(MikaIcons.Moon, stringResource(R.string.settings_during_work), stringResource(R.string.settings_during_work_sub), onClick = onOpenDuringWork) { RowChevron() }
+                ListRow(MikaIcons.Message, CapsuleSettingsCopy.TITLE, CapsuleSettingsCopy.SUBTITLE, onClick = onOpenCapsule) {
+                    RowValue(CapsuleSettingsCopy.label(capsuleMode))
+                    RowChevron()
+                }
+                ListRow(MikaIcons.Globe, stringResource(R.string.settings_language_appearance), onClick = onOpenLanguage) {
+                    RowValue(languageLabel(language))
+                    RowChevron()
+                }
+                onPersonalStart?.let { change ->
+                    val label = stringResource(R.string.settings_personal_start)
+                    ListRow(MikaIcons.Spark, label, stringResource(R.string.settings_personal_start_sub)) {
+                        MikaSwitch(personalStart, change, Modifier.semantics { contentDescription = label })
+                    }
+                }
+                val (notifText, notifTone) = StatusCopy.notificationSummary(status.notificationOverview().summary)
+                ListRow(MikaIcons.Bell, StatusCopy.NOTIFICATIONS, stringResource(R.string.settings_notif_sub), onClick = onOpenNotifications) {
+                    RowValue(notifText, notifTone)
+                    RowChevron()
                 }
             }
-            val (notifText, notifTone) = StatusCopy.notificationSummary(status.notificationOverview().summary)
-            ListRow(MikaIcons.Bell, StatusCopy.NOTIFICATIONS, stringResource(R.string.settings_notif_sub), onClick = onOpenNotifications) {
-                RowValue(notifText, notifTone)
-                RowChevron()
-            }
-        }
 
-        GroupLabel(stringResource(R.string.settings_privacy))
-        GroupCard {
-            onOpenMemory?.let {
-                ListRow(MikaIcons.Heart, stringResource(R.string.settings_memory_data), stringResource(R.string.settings_memory_sub), first = true, onClick = it) { RowChevron() }
+            GroupLabel(stringResource(R.string.settings_privacy))
+            GroupCard {
+                onOpenMemory?.let {
+                    ListRow(MikaIcons.Heart, stringResource(R.string.settings_memory_data), stringResource(R.string.settings_memory_sub), first = true, onClick = it) { RowChevron() }
+                }
+                ListRow(
+                    MikaIcons.Archive,
+                    stringResource(R.string.settings_auto_archive),
+                    stringResource(R.string.settings_auto_archive_sub),
+                    first = onOpenMemory == null,
+                    onClick = onOpenAutoArchive,
+                ) {
+                    RowValue(
+                        if (autoArchiveDays <= 0) stringResource(R.string.state_off)
+                        else pluralStringResource(R.plurals.settings_auto_archive_days, autoArchiveDays, autoArchiveDays),
+                    )
+                    RowChevron()
+                }
+                ListRow(
+                    MikaIcons.Message,
+                    stringResource(R.string.recommendations_title),
+                    stringResource(R.string.recommendations_sub),
+                    onClick = onOpenRecommendations,
+                ) { RowChevron() }
+                ListRow(MikaIcons.Shield, stringResource(R.string.appaccess_title), stringResource(R.string.appaccess_row_sub), onClick = onOpenAppAccess) { RowChevron() }
             }
-            ListRow(
-                MikaIcons.Archive,
-                stringResource(R.string.settings_auto_archive),
-                stringResource(R.string.settings_auto_archive_sub),
-                first = onOpenMemory == null,
-                onClick = onOpenAutoArchive,
-            ) {
-                RowValue(
-                    if (autoArchiveDays <= 0) stringResource(R.string.state_off)
-                    else pluralStringResource(R.plurals.settings_auto_archive_days, autoArchiveDays, autoArchiveDays),
-                )
-                RowChevron()
-            }
-            ListRow(
-                MikaIcons.Message,
-                stringResource(R.string.recommendations_title),
-                stringResource(R.string.recommendations_sub),
-                onClick = onOpenRecommendations,
-            ) { RowChevron() }
-            ListRow(MikaIcons.Shield, stringResource(R.string.appaccess_title), stringResource(R.string.appaccess_row_sub), onClick = onOpenAppAccess) { RowChevron() }
-        }
 
-        GroupLabel(stringResource(R.string.settings_other))
-        GroupCard {
-            ListRow(MikaIcons.Wrench, stringResource(R.string.settings_advanced), stringResource(R.string.settings_advanced_sub), first = true, onClick = onOpenAdvanced) { RowChevron() }
-        }
-        GroupCard {
-            ListRow(MikaIcons.Info, stringResource(R.string.settings_about), first = true, onClick = onOpenAbout) {
-                TrailingValue(AboutCopy.settingsValue(updateVersion, versionName))
-                RowChevron()
+            GroupLabel(stringResource(R.string.settings_other))
+            GroupCard {
+                ListRow(MikaIcons.Wrench, stringResource(R.string.settings_advanced), stringResource(R.string.settings_advanced_sub), first = true, onClick = onOpenAdvanced) { RowChevron() }
+            }
+            GroupCard {
+                ListRow(MikaIcons.Info, stringResource(R.string.settings_about), first = true, onClick = onOpenAbout) {
+                    TrailingValue(AboutCopy.settingsValue(updateVersion, versionName))
+                    RowChevron()
+                }
             }
         }
     }

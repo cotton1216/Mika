@@ -1,5 +1,9 @@
 package com.wangzan101.mika.settings
 
+import com.wangzan101.mika.core.assembly.toolDispatcher
+import com.wangzan101.mika.core.uistate.ScreenPort
+import com.wangzan101.mika.core.uistate.ScreenSnapshot
+import com.wangzan101.mika.core.uistate.ActionResult
 import com.wangzan101.mika.core.cap.mcp.McpOAuthTokens
 import com.wangzan101.mika.core.cap.mcp.McpStdioLauncher
 import com.wangzan101.mika.core.cap.mcp.McpStdioProcess
@@ -21,6 +25,9 @@ import kotlinx.serialization.json.put
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.Dispatcher
+import okhttp3.mockwebserver.RecordedRequest
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -121,6 +128,65 @@ class McpServerStoreTest {
         } finally {
             server.shutdown()
         }
+    }
+
+    @Test(timeout = 20_000) fun configuredServerSchemaAndEndpointCallReachHttpServer() = runBlocking {
+        val server = MockWebServer().also { it.start() }
+        try {
+            server.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse {
+                    val message = Json.parseToJsonElement(request.body.readUtf8()).jsonObject
+                    val id = message["id"] ?: return MockResponse().setResponseCode(202)
+                    val result = when (message.getValue("method").jsonPrimitive.content) {
+                        "initialize" -> """{"protocolVersion":"2025-03-26","serverInfo":{"name":"demo"},"capabilities":{"tools":{}}}"""
+                        "tools/list" -> """{"tools":[{"name":"search","description":"Search","annotations":{"readOnlyHint":true},"inputSchema":{"type":"object","${'$'}defs":{"Query":{"type":"object","properties":{"q":{"type":"string"}},"required":["q"]}},"properties":{"request":{"${'$'}ref":"#/${'$'}defs/Query"}},"required":["request"]}}]}"""
+                        "tools/call" -> {
+                            val params = message.getValue("params").jsonObject
+                            assertEquals("search", params.getValue("name").jsonPrimitive.content)
+                            assertEquals("news", params.getValue("arguments").jsonObject.getValue("request").jsonObject.getValue("q").jsonPrimitive.content)
+                            """{"content":[{"type":"text","text":"found news"}],"isError":false}"""
+                        }
+                        else -> error("Unexpected MCP method")
+                    }
+                    return MockResponse().setHeader("Content-Type", "application/json")
+                        .setBody("""{"jsonrpc":"2.0","id":$id,"result":$result}""")
+                }
+            }
+            val s = store()
+            val config = s.add(McpServerConfig(name = "demo", url = server.url("/mcp").toString(), allowLocalHttp = true, trust = "trust-annotations")).getOrThrow()
+            val reopened = store()
+            assertEquals(config.id, reopened.servers.value.single().id)
+            val connections = reopened.connections()
+            try {
+                assertTrue(connections.failures.isEmpty())
+                assertEquals(true, reopened.health.value.getValue(config.id).ok)
+                val screen = object : ScreenPort {
+                    override suspend fun snapshot() = ScreenSnapshot("s", null, emptyList(), 1, 1)
+                    override suspend fun screenshotPng(): ByteArray? = null
+                    override suspend fun tapRef(ref: String, snapshotId: String) = ActionResult.Ok()
+                    override suspend fun tapXY(x: Int, y: Int) = ActionResult.Ok()
+                    override suspend fun typeText(ref: String?, snapshotId: String?, text: String) = ActionResult.Ok()
+                    override suspend fun clearText(ref: String?, snapshotId: String?) = ActionResult.Ok()
+                    override suspend fun scroll(ref: String?, snapshotId: String?, down: Boolean) = ActionResult.Ok()
+                    override suspend fun swipe(x1: Int, y1: Int, x2: Int, y2: Int, durationMs: Long) = ActionResult.Ok()
+                    override suspend fun back() = ActionResult.Ok()
+                    override suspend fun pressKey(keyCode: Int) = ActionResult.Ok()
+                    override suspend fun openApp(packageName: String, cold: Boolean) = ActionResult.Ok()
+                    override suspend fun waitStable(timeoutMs: Long) = true
+                    override suspend fun listApps(): List<Pair<String, String>> = emptyList()
+                }
+                val dispatcher = toolDispatcher(screen, mcpServers = connections.connections)
+                val names = dispatcher.definitions().map { it.name }
+                val toolName = names.singleOrNull { it.startsWith("mcp_") && it.endsWith("__search") }
+                    ?: error("MCP search missing from $names; connections=${connections.connections.map { it.endpoint.serverId }}; failures=${connections.failures}")
+                val schema = Json.parseToJsonElement(dispatcher.definitions().single { it.name == toolName }.parametersJsonSchema).jsonObject
+                assertEquals("object", schema.getValue("properties").jsonObject.getValue("request").jsonObject.getValue("type").jsonPrimitive.content)
+                assertFalse(schema.toString().contains("${'$'}ref"))
+                val result = connections.connections.single().endpoint.call("search", Json.parseToJsonElement("""{"request":{"q":"news"}}""").jsonObject)
+                assertEquals("found news", result.text)
+                assertEquals(4, server.requestCount)
+            } finally { connections.close() }
+        } finally { server.shutdown() }
     }
 
     /** 假的 stdio server:只回答 initialize 和 tools/list,用来验证 store 的启动与接入。 */

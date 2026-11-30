@@ -35,6 +35,7 @@ class InterruptibleStream(private val inner: FakeChatModel, private val chunks: 
 
     override suspend fun completeStreaming(
         system: String, messages: List<Message>, tools: List<ToolSpec>, onText: (String) -> Unit,
+        onThinking: (String) -> Unit,
     ): ModelReply {
         if (first) {
             first = false

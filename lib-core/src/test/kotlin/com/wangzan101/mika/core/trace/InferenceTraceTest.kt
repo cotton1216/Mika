@@ -96,7 +96,7 @@ data: {"choices":[],"us\u0061ge":{"prompt_tokens":100,"completion_tokens":3,"pro
             try {
                 trace.modelCall(7, model, { null }, null, history) {
                     ModelHttp.send(http, Request.Builder().url(server.url("/auth-refresh")).build())
-                    model.completeStreaming("system", history, emptyList()) {}
+                    model.completeStreaming("system", history, emptyList(), onText = {})
                 }
                 fail("incomplete stream")
             } catch (_: ModelError.StreamCut) {}

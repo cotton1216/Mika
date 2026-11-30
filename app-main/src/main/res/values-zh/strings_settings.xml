@@ -3,6 +3,8 @@
     <string name="language_title">语言</string>
     <string name="language_system">跟随系统</string>
     <string name="language_system_detail">系统语言如意 AI 有译文时用它,没有时用英文</string>
+    <string name="settings_search_hint">搜索设置</string>
+    <string name="settings_search_empty">没有匹配的设置</string>
     <string name="settings_basic">常用</string>
     <string name="settings_language_appearance">语言与外观</string>
     <string name="settings_personal_start">启动时打开个人助手</string>

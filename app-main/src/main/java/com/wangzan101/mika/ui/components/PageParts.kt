@@ -3,6 +3,7 @@ package com.wangzan101.mika.ui.components
 import com.wangzan101.mika.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,6 +28,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.style.TextAlign
@@ -79,6 +81,8 @@ fun SearchField(
     placeholder: String,
     modifier: Modifier = Modifier,
     onSubmit: (() -> Unit)? = null,
+    onClear: (() -> Unit)? = null,
+    clearTag: String? = null,
 ) {
     val c = MikaTheme.colors
     Row(
@@ -94,6 +98,13 @@ fun SearchField(
                 textStyle = MikaType.Body.copy(color = c.ink, textDirection = androidx.compose.ui.text.style.TextDirection.Content), cursorBrush = SolidColor(c.accent),
                 keyboardOptions = if (onSubmit != null) KeyboardOptions(imeAction = ImeAction.Go) else KeyboardOptions.Default,
                 keyboardActions = KeyboardActions(onGo = { onSubmit?.invoke() }),
+            )
+        }
+        if (value.isNotEmpty() && onClear != null) {
+            Icon(
+                MikaIcons.Close, stringResource(R.string.clear),
+                Modifier.size(20.dp).clickable(onClick = onClear).then(if (clearTag != null) Modifier.testTag(clearTag) else Modifier),
+                tint = c.ink3,
             )
         }
     }

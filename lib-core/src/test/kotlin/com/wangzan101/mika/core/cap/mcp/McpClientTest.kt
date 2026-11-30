@@ -117,6 +117,37 @@ class McpClientTest {
         assertEquals(1, endpoint.calls)
     }
 
+    @Test fun refAndCombinatorsNormalizeThroughMcpDefinitions() = runBlocking {
+        val endpoint = endpointWithSchema(
+            """{"type":"object","${'$'}defs":{"Query":{"type":"object","properties":{"q":{"type":["null","string"],"const":"news"}},"required":["q"]}},"allOf":[{"properties":{"request":{"${'$'}ref":"#/${'$'}defs/Query","description":"Search request"}},"required":["request"]}],"properties":{"tags":{"type":"array"},"mode":{"oneOf":[{"const":"short"},{"const":"long"}]}}}""",
+        )
+        val tools = toolDispatcher(FakeScreen(), mcpServers = listOf(McpConnection(endpoint)))
+        val schema = parameters(tools)
+        val props = schema["properties"]!!.jsonObject
+        assertEquals(listOf("request"), schema["required"]!!.jsonArray.map { it.jsonPrimitive.content })
+        assertEquals(Json.parseToJsonElement(
+            """{"type":"object","properties":{"q":{"type":"string","enum":["news"]}},"required":["q"],"description":"Search request"}""",
+        ), props["request"])
+        assertEquals(Json.parseToJsonElement("""{"type":"array","items":{"type":"string"}}"""), props["tags"])
+        assertEquals(Json.parseToJsonElement("""{"type":"string","enum":["short","long"]}"""), props["mode"])
+        assertFalse(schema.toString().contains("${'$'}ref"))
+        val result = tools.execute(Part.ToolCall("c", "mcp_demo__search", """{"request":{"q":"news"}}"""), ActionPass())
+        assertEquals(JsonPrimitive(true), result.content["ok"])
+        assertEquals(1, endpoint.calls)
+    }
+
+    @Test fun requiredReasonRemainsServerOwnedAndMissingRequiredRemainsCallable() = runBlocking {
+        val endpoint = endpointWithSchema("""{"type":"object","required":["reason","missing"]}""")
+        val tools = toolDispatcher(FakeScreen(), mcpServers = listOf(McpConnection(endpoint)))
+        val schema = parameters(tools)
+        assertEquals(JsonObject(emptyMap()), schema["properties"]!!.jsonObject["reason"])
+        assertEquals(JsonObject(emptyMap()), schema["properties"]!!.jsonObject["missing"])
+        assertEquals(listOf("reason", "missing"), schema["required"]!!.jsonArray.map { it.jsonPrimitive.content })
+        val result = tools.execute(Part.ToolCall("c", "mcp_demo__search", """{"reason":"server value","missing":true}"""), ActionPass())
+        assertEquals(JsonPrimitive(true), result.content["ok"])
+        assertEquals(1, endpoint.calls)
+    }
+
     @Test fun blankRequiredNamesAreDropped() = runBlocking {
         val endpoint = endpointWithSchema(
             """{"type":"object","properties":{"q":{"type":"string"}},"required":["","  ","q"]}""",

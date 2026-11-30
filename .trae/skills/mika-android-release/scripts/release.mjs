@@ -186,7 +186,7 @@ const PROFILES = {
   beta: {
     label: '自用调试',
     defaultBase: 'https://apps.kfxh.work',
-    defaultFeedUrl: 'https://ai.thchengtay.com/desktop/xxt/ruyi/android/latest.json',
+    defaultFeedUrl: 'https://apps.kfxh.work/api/v1/update/check?appKey=com.zl.ruyiai.yuan&platform=android&channel=beta',
     buildTask: ':app-main:assembleDebug -PdevInstall',
     buildType: 'debug',
     apkName: 'app-main-debug.apk',

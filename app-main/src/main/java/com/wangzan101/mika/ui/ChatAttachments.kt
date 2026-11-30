@@ -20,6 +20,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -84,7 +86,10 @@ import com.wangzan101.mika.ui.theme.MikaColors
 import com.wangzan101.mika.ui.theme.MikaIcons
 import com.wangzan101.mika.ui.theme.MikaTheme
 import com.wangzan101.mika.ui.theme.MikaType
+import com.wangzan101.mika.ui.viewer.FileViewer
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** 对话页附件的说法。 */
 object AttachCopy {
@@ -96,6 +101,7 @@ object AttachCopy {
     val RECENT: String get() = tr(R.string.attach_recent)
     val RECENT_PARTIAL: String get() = tr(R.string.attach_recent_partial)
     val ALL: String get() = tr(R.string.attach_all)
+    val MORE: String get() = tr(R.string.attach_more)
     val CHANGE: String get() = tr(R.string.attach_change)
     val NO_PHOTOS: String get() = tr(R.string.attach_no_photos)
     val NEED_ACCESS: String get() = tr(R.string.attach_need_access)
@@ -220,6 +226,8 @@ internal fun AttachPanel(
     modifier: Modifier = Modifier,
 ) {
     val c = MikaTheme.colors
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     Column(modifier.fillMaxSize().testTag("attach-panel").padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 8.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Tile(MikaIcons.PhotoCamera, AttachCopy.CAMERA, onCamera)
@@ -244,7 +252,7 @@ internal fun AttachPanel(
                 Modifier.weight(1f), style = MikaType.Hint, color = c.ink3, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             if (access == PhotoAccess.Partial) PanelLink(AttachCopy.CHANGE, onGrant)
-            PanelLink(AttachCopy.ALL, onAlbum)
+            PanelLink(AttachCopy.MORE, onAlbum)
         }
         when {
             recent == null -> Box(Modifier.weight(1f))
@@ -258,7 +266,18 @@ internal fun AttachPanel(
                 verticalArrangement = Arrangement.spacedBy(4.dp),
                 contentPadding = PaddingValues(bottom = 4.dp),
             ) {
-                items(recent, key = { it.uri }) { p -> RecentCell(p, AttachTray.order(selected, p.uri)) { onToggle(p) } }
+                items(recent, key = { it.uri }) { p ->
+                    RecentCell(p, AttachTray.order(selected, p.uri), onClick = { onToggle(p) }, onPreview = {
+                        scope.launch {
+                            val uri = Uri.parse(p.uri)
+                            val readable = withContext(Dispatchers.IO) {
+                                runCatching { context.contentResolver.openInputStream(uri)?.use { true } ?: false }.getOrDefault(false)
+                            }
+                            if (readable) FileViewer.open(context, uri, p.name)
+                            else Toast.makeText(context, AttachCopy.GONE, Toast.LENGTH_SHORT).show()
+                        }
+                    })
+                }
             }
         }
     }
@@ -281,19 +300,23 @@ private fun RowScope.Tile(icon: ImageVector, label: String, onClick: () -> Unit)
 private fun PanelLink(text: String, onClick: () -> Unit) {
     Text(
         text, Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 6.dp, vertical = 4.dp),
-        style = LinkText, color = MikaTheme.colors.accent,
+        style = LinkText, color = MikaTheme.colors.accent, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
     )
 }
 
-/** 最近的一张照片:方块缩略图;选中时蓝框、淡蓝罩、右上角蓝底序号,没选时右上角一个空心圈。 */
+/** 最近的一张照片:点按切换选中,长按预览大图而不改变选中状态。 */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun RecentCell(photo: PendingAttachment, order: Int?, onClick: () -> Unit) {
+private fun RecentCell(photo: PendingAttachment, order: Int?, onClick: () -> Unit, onPreview: () -> Unit) {
     val c = MikaTheme.colors
     val thumb = rememberAttachImage(AttachImage.Picked(photo.uri), RECENT_PX)
     Box(
         Modifier.testTag("recent-photo").aspectRatio(1f).clip(CellShape).background(c.fill)
             .semantics { selected = order != null }
-            .clickable(onClickLabel = if (order != null) stringResource(R.string.attach_deselect) else stringResource(R.string.attach_select), onClick = onClick),
+            .combinedClickable(
+                onClickLabel = stringResource(if (order != null) R.string.attach_deselect else R.string.attach_select),
+                onLongClickLabel = stringResource(R.string.attach_view_large), onLongClick = onPreview, onClick = onClick,
+            ),
     ) {
         thumb?.let { Image(it, photo.name, Modifier.matchParentSize(), contentScale = ContentScale.Crop) }
         if (order != null) Box(Modifier.matchParentSize().background(c.accent.copy(alpha = 0.12f)).border(2.5.dp, c.accent, CellShape))

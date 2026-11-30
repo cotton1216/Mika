@@ -17,7 +17,7 @@ android {
         val loginOrigin = (project.findProperty("ruiyiLoginOrigin") as String?)
             ?: "https://ai.thchengtay.com/aiserver"
         val relayDefault = (project.findProperty("relayDefault") as String?)
-            ?: "https://118.196.18.181:8443"
+            ?: "https://ai-relay.thchengtay.com"
         buildConfigField("String", "RUYI_LOGIN_ORIGIN", "\"$loginOrigin\"")
         buildConfigField("String", "RELAY_SERVER_URL", "\"$relayDefault\"")
     }

@@ -52,7 +52,7 @@ class StreamingModelsTest {
             """{"choices":[{"delta":{},"finish_reason":"stop"}]}""",
             "[DONE]",
         ))
-        val reply = model.completeStreaming("s", user, emptyList()) {}
+        val reply = model.completeStreaming("s", user, emptyList(), onText = {})
         assertEquals(listOf(Part.Thinking("想好了", ReasoningVia.Reasoning.tag(endpoint)), Part.Text("答")), reply.parts)
 
         server.enqueue(stream(
@@ -111,10 +111,10 @@ class StreamingModelsTest {
             """{"input_tokens":5,"cache_creation_input_tokens":20,"cache_read_input_tokens":100,"output_tokens":7}""",
         ))
         server.enqueue(reply("", """{"input_tokens":7,"output_tokens":2}"""))
-        assertEquals(Usage(10682, 510), anthropic().completeStreaming("s", user, emptyList()) {}.usage)
-        assertEquals(Usage(110, 5, 100), anthropic().completeStreaming("s", user, emptyList()) {}.usage)
-        assertEquals(Usage(125, 7, 100), anthropic().completeStreaming("s", user, emptyList()) {}.usage)
-        assertEquals(Usage(7, 2), anthropic().completeStreaming("s", user, emptyList()) {}.usage)
+        assertEquals(Usage(10682, 510), anthropic().completeStreaming("s", user, emptyList(), onText = {}).usage)
+        assertEquals(Usage(110, 5, 100), anthropic().completeStreaming("s", user, emptyList(), onText = {}).usage)
+        assertEquals(Usage(125, 7, 100), anthropic().completeStreaming("s", user, emptyList(), onText = {}).usage)
+        assertEquals(Usage(7, 2), anthropic().completeStreaming("s", user, emptyList(), onText = {}).usage)
     }
 
     @Test fun geminiStreamsTextAndKeepsExplicitCallId() = runTest {
@@ -138,7 +138,7 @@ class StreamingModelsTest {
     /** 没收尾就断开的流不能当成回答,而是可重试的一时故障(和接口配置无关)。 */
     private suspend fun assertCut(model: StreamingChatModel) {
         try {
-            model.completeStreaming("s", user, emptyList()) {}
+            model.completeStreaming("s", user, emptyList(), onText = {})
             throw AssertionError("应拒绝不完整响应")
         } catch (e: ModelError.StreamCut) {
             assertTrue(RetryPolicy.transient(e))
@@ -174,7 +174,7 @@ class StreamingModelsTest {
     @Test fun nonStreamBodyWithoutEventsIsBadResponse() = runTest {
         server.enqueue(MockResponse().setHeader("Content-Type", "text/html").setBody("<html>hi</html>"))
         try {
-            openAi().completeStreaming("s", user, emptyList()) {}
+            openAi().completeStreaming("s", user, emptyList(), onText = {})
             throw AssertionError("应拒绝非流式内容")
         } catch (e: ModelError.BadResponse) {
             assertTrue(!RetryPolicy.transient(e))
@@ -184,7 +184,7 @@ class StreamingModelsTest {
     /** 收到结束原因就算完整:有的端点不发最后的结束标记。 */
     @Test fun openAiFinishReasonWithoutDoneIsComplete() = runTest {
         server.enqueue(stream("""{"choices":[{"delta":{"content":"好了"},"finish_reason":"stop"}]}"""))
-        val reply = openAi().completeStreaming("s", user, emptyList()) {}
+        val reply = openAi().completeStreaming("s", user, emptyList(), onText = {})
         assertEquals(listOf(Part.Text("好了")), reply.parts)
         assertEquals(StopReason.EndTurn, reply.stopReason)
     }
@@ -196,14 +196,14 @@ class StreamingModelsTest {
             """{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"好了"}}""",
             """{"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":2}}""",
         ))
-        val reply = anthropic().completeStreaming("s", user, emptyList()) {}
+        val reply = anthropic().completeStreaming("s", user, emptyList(), onText = {})
         assertEquals(listOf(Part.Text("好了")), reply.parts)
         assertEquals(StopReason.EndTurn, reply.stopReason)
     }
 
     @Test fun geminiFinishReasonIsComplete() = runTest {
         server.enqueue(stream("""{"candidates":[{"content":{"parts":[{"text":"好了"}]},"finishReason":"STOP"}]}"""))
-        val reply = gemini().completeStreaming("s", user, emptyList()) {}
+        val reply = gemini().completeStreaming("s", user, emptyList(), onText = {})
         assertEquals(listOf(Part.Text("好了")), reply.parts)
         assertEquals(StopReason.EndTurn, reply.stopReason)
     }

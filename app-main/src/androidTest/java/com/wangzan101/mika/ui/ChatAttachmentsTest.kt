@@ -28,6 +28,8 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.wangzan101.mika.ui.theme.MikaTheme
@@ -185,11 +187,31 @@ class ChatAttachmentsTest {
         val recent = (1..6).map { PendingAttachment("content://m/$it", "p$it.jpg", 1, photo = true) }
         panel(PhotoAccess.Full, recent, selected = listOf(recent[4], recent[1]))
         compose.onNodeWithText(AttachCopy.RECENT).assertIsDisplayed()
-        compose.onNodeWithText(AttachCopy.ALL).assertIsDisplayed()
+        compose.onNodeWithText(AttachCopy.MORE).assertIsDisplayed()
         compose.onAllNodesWithTag("recent-photo").assertCountEquals(6)
         compose.onAllNodes(hasTestTag("recent-photo") and isSelected()).assertCountEquals(2)
         compose.onNodeWithText("1").assertIsDisplayed()
         compose.onNodeWithText("2").assertIsDisplayed()
+    }
+
+    @Test fun morePhotosOpensOriginalAlbum() {
+        var opened = 0
+        compose.setContent {
+            MikaTheme {
+                CompositionLocalProvider(LocalAttachImages provides images) {
+                    AttachPanel(PhotoAccess.Full, emptyList(), emptyList(), {}, { opened++ }, {}, {}, {})
+                }
+            }
+        }
+        compose.onNodeWithText(AttachCopy.MORE).performClick()
+        assertEquals(1, opened)
+    }
+
+    @Test fun longPressRecentPhotoDoesNotChangeSelection() {
+        val photo = PendingAttachment("content://m/1", "p.jpg", 1, photo = true)
+        panel(PhotoAccess.Full, listOf(photo), selected = listOf(photo))
+        compose.onNodeWithTag("recent-photo").performTouchInput { longClick() }
+        compose.onNode(hasTestTag("recent-photo") and isSelected()).assertIsDisplayed()
     }
 
     @Test fun partialAccessOffersToChangeTheSelection() {

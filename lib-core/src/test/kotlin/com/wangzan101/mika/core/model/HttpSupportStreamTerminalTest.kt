@@ -104,7 +104,7 @@ class HttpSupportStreamTerminalTest {
             val server = server("""{"choices":[{"delta":{"content":"半句"}}]}""")
             val model = OpenAiCompatModel("${server.baseUrl}/v1", "k", "m", caps, http())
             val textSeen = CountDownLatch(1)
-            val pending = async(start = CoroutineStart.UNDISPATCHED) { model.completeStreaming("s", user, emptyList()) { textSeen.countDown() } }
+            val pending = async(start = CoroutineStart.UNDISPATCHED) { model.completeStreaming("s", user, emptyList(), onText = { textSeen.countDown() }) }
             server.awaitRequest()
             assertTrue("非终态事件没有交付", textSeen.await(3, TimeUnit.SECONDS))
             assertTrue("非终态事件不能让挂住的连接提前完成", pending.isActive)

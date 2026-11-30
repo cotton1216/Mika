@@ -193,6 +193,7 @@
     <string name="attach_recent">Recent photos</string>
     <string name="attach_recent_partial">Photos you let 如意 AI access</string>
     <string name="attach_all">All photos</string>
+    <string name="attach_more">More</string>
     <string name="attach_change">Change access</string>
     <string name="attach_no_photos">No photos yet</string>
     <string name="attach_need_access">To pick photos here, allow 如意 AI to access your photos</string>

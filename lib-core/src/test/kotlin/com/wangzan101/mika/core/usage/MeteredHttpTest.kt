@@ -89,7 +89,7 @@ class MeteredHttpTest {
         val tally = RunUsageTally()
         val model = openAi().metered(source, sink) as StreamingChatModel
 
-        withContext(tally) { model.completeStreaming("s", user, emptyList()) {} }
+        withContext(tally) { model.completeStreaming("s", user, emptyList(), onText = {}) }
 
         assertOneCall(sink, tally, attempts = 2, unreported = 1, Usage(12, 4))
         assertEquals(2, server.requestCount)
@@ -102,7 +102,7 @@ class MeteredHttpTest {
         val tally = RunUsageTally()
         val model = openAi().metered(source, sink) as StreamingChatModel
 
-        withContext(tally) { model.completeStreaming("s", user, emptyList()) {} }
+        withContext(tally) { model.completeStreaming("s", user, emptyList(), onText = {}) }
 
         assertOneCall(sink, tally, attempts = 2, unreported = 1, Usage(8, 2))
         assertEquals(2, server.requestCount)

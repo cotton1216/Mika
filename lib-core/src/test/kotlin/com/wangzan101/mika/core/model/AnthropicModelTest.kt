@@ -209,7 +209,7 @@ class AnthropicModelTest {
         server.enqueue(MockResponse().setHeader("Content-Type", "text/event-stream").setBody(sse))
         val shown = mutableListOf<String>()
         // 没选思考强度(服务端默认可能也在思考)时同样回传、同样去掉重发
-        val r = model().completeStreaming("s", signedHistory(endpoint), emptyList()) { shown += it }
+        val r = model().completeStreaming("s", signedHistory(endpoint), emptyList(), onText = { shown += it })
         assertEquals(listOf(Part.Text("好")), r.parts)
         assertEquals(listOf("好"), shown)
         assertEquals(listOf("thinking", "redacted_thinking", "text", "tool_use"), sentAssistantBlocks().map { it.str("type") })
@@ -256,7 +256,7 @@ class AnthropicModelTest {
 
         """.trimIndent() + "\n\n"
         server.enqueue(MockResponse().setHeader("Content-Type", "text/event-stream").setBody(sse))
-        val r = model(reasoningEffort = "high").completeStreaming("s", user, emptyList()) {}
+        val r = model(reasoningEffort = "high").completeStreaming("s", user, emptyList(), onText = {})
         assertEquals(listOf(Part.Thinking("想", SignedThinking.signed(endpoint, "sig"))), r.parts)
     }
 

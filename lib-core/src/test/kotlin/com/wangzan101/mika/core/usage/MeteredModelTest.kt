@@ -51,6 +51,7 @@ class MeteredModelTest {
         }
         override suspend fun completeStreaming(
             system: String, messages: List<Message>, tools: List<ToolSpec>, onText: (String) -> Unit,
+            onThinking: (String) -> Unit,
         ): ModelReply {
             calls++
             onText("一"); onText("一二")
@@ -118,7 +119,7 @@ class MeteredModelTest {
                 fail("普通调用应在预算检查处停止")
             } catch (_: ModelError.TaskBudgetExceeded) {}
             try {
-                streaming.completeStreaming("s", user, emptyList()) {}
+                streaming.completeStreaming("s", user, emptyList(), onText = {})
                 fail("流式调用应在预算检查处停止")
             } catch (_: ModelError.TaskBudgetExceeded) {}
         }

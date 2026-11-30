@@ -72,7 +72,7 @@ class ClientHeadersTest {
         server.enqueue(sse("""{"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}""", "[DONE]"))
         val m = OpenAiCompatModel(base, "sk", "m", caps, OkHttpClient(), headers = headers)
         m.complete("s", user, emptyList())
-        m.completeStreaming("s", user, emptyList()) {}
+        m.completeStreaming("s", user, emptyList(), onText = {})
         repeat(2) {
             val req = server.takeRequest()
             req.assertCarries()

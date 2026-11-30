@@ -12,10 +12,12 @@ import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.wangzan101.mika.capsule.CapsuleMode
 import com.wangzan101.mika.core.agent.SpeedFlags
@@ -89,6 +91,34 @@ class SettingsScreenTest {
             compose.onNodeWithText(t).performClick()
         }
         assertEquals(listOf("models", "phone", "wechat", "work", "capsule", "language", "notifications", "memory", "access", "advanced", "about"), opened)
+    }
+
+    @Test
+    fun searchFindsVisibleRowsAndClears() {
+        val opened = mutableListOf<SettingsDestination>()
+        var query by mutableStateOf("")
+        compose.setContent {
+            SettingsContent(
+                status = ready, androidRelease = "14", mainModel = "DeepSeek", onBack = {}, onProblem = {}, onOpenModels = {},
+                searchQuery = query, onSearchQuery = { query = it },
+                searchAvailable = SettingsSearchIndex.available(setOf(SettingsRequirement.Memory, SettingsRequirement.WebSearch)),
+                onSearchOpen = { opened += it; query = "" },
+            )
+        }
+        compose.onNodeWithTag("settings-search-input").performTextInput("网页")
+        compose.onNodeWithTag("settings-search-web_search").assertIsDisplayed().performClick()
+        assertEquals(listOf(SettingsDestination.WebSearch), opened)
+        compose.onNodeWithTag("settings-search-results").assertDoesNotExist()
+        compose.onNodeWithText("一切就绪").assertIsDisplayed()
+        compose.onNodeWithTag("settings-search-input").performTextInput("网页")
+        compose.onNodeWithContentDescription("返回").performClick()
+        assertEquals("", query)
+        compose.onNodeWithText("一切就绪").assertIsDisplayed()
+        compose.onNodeWithTag("settings-search-input").performTextInput("不存在的页面")
+        compose.onNodeWithTag("settings-search-empty").assertIsDisplayed()
+        compose.onNodeWithTag("settings-search-clear").performClick()
+        assertEquals("", query)
+        compose.onNodeWithText("一切就绪").assertIsDisplayed()
     }
 
     /** 高级与其他集中放连接、维护和工程入口,各行仍打开原来的子页。 */
