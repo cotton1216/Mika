@@ -26,7 +26,7 @@ fun trustDetail(trust: HostTrust): String = when (trust) {
 /** IAM 登录失败 → 人话。服务端原文不展示。 */
 fun describeSignIn(failure: SignInFailure, code: String? = null): String = when {
     // 中继没开如意账号登录：这不是「登录失败」，重试也没用，必须说清是配置问题。
-    code == "relay_not_configured" -> "这套中继未开启如意账号登录，请改用配对码或账号密码。"
+    code == "relay_not_configured" -> "这套中继未开启如意账号登录，请改用配对码，或检查中继配置。"
     failure == SignInFailure.Rejected -> "登录被拒绝，请重新发起。"
     failure == SignInFailure.Denied -> "你在授权页拒绝了登录。"
     failure == SignInFailure.Expired -> "授权码已失效，请重新登录。"

@@ -296,7 +296,7 @@ fun DshApp(
                 Screen.Connect -> ConnectScreen(
                     session = session,
                     signIn = signIn,
-                    onOpenAlternatives = { push(Screen.AltSignIn) },
+                    onOpenAlternatives = { onBackToHostSignIn?.invoke() ?: push(Screen.AltSignIn) },
                     onBackToHostSignIn = onBackToHostSignIn,
                 )
 
@@ -305,6 +305,7 @@ fun DshApp(
                     signIn = signIn,
                     onBack = pop,
                     showSso = showSso,
+                    onBackToHostSignIn = onBackToHostSignIn,
                 )
 
                 Screen.Home -> HomeScreen(

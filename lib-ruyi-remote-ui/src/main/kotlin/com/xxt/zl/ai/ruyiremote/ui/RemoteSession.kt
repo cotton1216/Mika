@@ -491,7 +491,7 @@ class RemoteSessionController(
     /** code → 人话。原文只用于诊断，不直接展示（可能是服务端英文）。 */
     private fun describe(code: String?, what: String): String = when (code) {
         "ACCOUNT_AUTH_REQUIRED" ->
-            "${what}失败：中继不接受这个账号凭据。请改用「配对码」或「账号密码」登录。"
+            "${what}失败：中继不接受这个账号凭据。请重新用如意账号登录，或改用配对码。"
         // 中继对「配对码不存在 / 已用过 / 已过期」统一回 AUTH_INVALID，不区分原因。
         "AUTH_INVALID" ->
             "${what}失败：配对码不对或已过期。请到电脑上重新生成一个（一次性，用过即失效）。"

@@ -32,9 +32,8 @@ private const val TAG = "RuyiRemoteHome"
  * 这里刻意不含任何布局代码。之前所有区块堆在一屏，正是因为入口既管状态又管排版，
  * 于是「再加一块内容」就只能往下追加一个 Card。
  *
- * 三种账号入口的取舍（对应 [AlternateSignInScreen]）：
+ * 两种登录入口的取舍（对应 [AlternateSignInScreen]）：
  * - **配对码**是主路径。桌面端设置里直接生成 `XXXX-XXXX`，不经过任何第三方。
- * - **账号密码**是同一条 `/api/v1/auth/login` 的另一种形态，中继自己签发会话。
  * - **如意账号**走 AI-Server 桌面授权：授权在 AI-Server，**换票打中继**
  *   （`/api/v1/auth/aiserver/exchange`），拿到的是中继自己的会话令牌，
  *   所以能直接注册设备。前提是中继配了 `DSH_AISERVER_*` 与身份服务；

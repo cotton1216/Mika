@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -31,7 +30,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.xxt.zl.ai.ruyiremote.ui.AccountPhase
 import com.xxt.zl.ai.ruyiremote.ui.RemoteSessionController
@@ -46,7 +44,6 @@ import com.xxt.zl.ai.ruyiremote.ui.components.GlyphMonitor
 import com.xxt.zl.ai.ruyiremote.ui.components.InlineError
 import com.xxt.zl.ai.ruyiremote.ui.components.NoticeBar
 import com.xxt.zl.ai.ruyiremote.ui.components.PairingCodeField
-import com.xxt.zl.ai.ruyiremote.ui.components.PlainField
 import com.xxt.zl.ai.ruyiremote.ui.components.PrimaryButton
 import com.xxt.zl.ai.ruyiremote.ui.describeSignIn
 import com.xxt.zl.ai.ruyiremote.ui.screenFrame
@@ -57,9 +54,7 @@ import com.xxt.zl.ai.ruyiremote.ui.theme.Space
 /**
  * 首屏：只有一个任务 —— 把 8 位配对码填进来。
  *
- * 没有账号密码、没有 SSO、没有中继地址。它们不是不重要，而是**第一次打开应用的人
- * 只想知道「现在我该做什么」**。次要入口收在底部一行「其他登录方式」里，点进去是
- * 独立一屏（[AlternateSignInScreen]）。
+ * 首屏只保留配对码；如意账号登录通过底部入口进入宿主登录页或独立登录页。
  */
 @Composable
 fun ConnectScreen(
@@ -132,7 +127,7 @@ fun ConnectScreen(
                 ssoState?.let { state ->
                     NoticeBar(ssoStateText(state))
                     // 提示说「回如意 AI 登录一次」，那就得有一条能真的回去的路：这一屏没有
-                    // 如意账号入口（宿主传了 showSso=false），只有配对码和账号密码。
+                    // 如意账号入口由宿主提供，这里直接带用户回宿主登录。
                     // 光写文字等于让用户自己去翻设置。
                     if (onBackToHostSignIn != null) {
                         Spacer(Modifier.height(Space.m))
@@ -223,7 +218,7 @@ private fun OtherWays(onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            "没有配对码？用账号登录",
+            "没有配对码？用如意账号登录",
             style = MaterialTheme.typography.labelLarge,
             color = p.textSecondary,
             modifier = Modifier.weight(1f),
@@ -239,9 +234,7 @@ private fun OtherWays(onClick: () -> Unit) {
  * 仍按次要入口摆；但「中继不认 AI Server 令牌」那条边界已经不存在了 ——
  * 授权码交给中继换票，拿到的是中继自己的会话（见 [SignInController]）。
  *
- * [showSso] 为假时不出「如意账号」那一张卡：宿主 App 自己已经有如意登录时，
- * 这里再摆一个入口就是第二个登录页。设备由宿主那次登录顺带注册好，用户通常
- * 根本走不到这一屏。
+ * [showSso] 为假时不重复展示独立登录页，直接引导回宿主的如意登录。
  */
 @Composable
 fun AlternateSignInScreen(
@@ -249,12 +242,13 @@ fun AlternateSignInScreen(
     signIn: SignInController,
     onBack: () -> Unit,
     showSso: Boolean = true,
+    onBackToHostSignIn: (() -> Unit)? = null,
 ) {
     val p = LocalRuyiPalette.current
     val failure = session.phase as? AccountPhase.Failed
 
     Column(Modifier.screenFrame()) {
-        DshTopBar(title = "其他登录方式", onBack = onBack)
+        DshTopBar(title = "如意账号登录", onBack = onBack)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -264,11 +258,13 @@ fun AlternateSignInScreen(
             if (failure != null) {
                 InlineError(failure.message, code = failure.code, retryLabel = "清除错误", onRetry = session::backToSignIn)
             }
-            PasswordCard(session)
-            if (showSso) SsoCard(signIn)
+            if (showSso) {
+                SsoCard(signIn, registrationFailed = failure != null, onRetryRegistration = session::backToSignIn)
+            } else if (onBackToHostSignIn != null) {
+                PrimaryButton(text = "用如意账号登录", onClick = onBackToHostSignIn)
+            }
             Text(
-                if (showSso) "两条都需要电脑端用同一账号登录并打开远程访问。"
-                else "需要电脑端用同一账号登录并打开远程访问。",
+                "需要电脑端用同一账号登录并打开远程访问。",
                 style = MaterialTheme.typography.labelSmall,
                 color = p.textTertiary,
                 modifier = Modifier.padding(horizontal = Space.xs),
@@ -278,48 +274,7 @@ fun AlternateSignInScreen(
 }
 
 @Composable
-private fun PasswordCard(session: RemoteSessionController) {
-    val p = LocalRuyiPalette.current
-    var email by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
-    DshCard {
-        Text("账号密码", style = MaterialTheme.typography.titleMedium, color = p.text)
-        Text(
-            "用中继上已有的账号登录，登录后会把本机注册为受信设备。",
-            style = MaterialTheme.typography.bodySmall,
-            color = p.textSecondary,
-        )
-        Spacer(Modifier.height(Space.xs))
-        PlainField(
-            value = email,
-            onValueChange = { email = it },
-            placeholder = "账号 / 邮箱",
-            keyboardType = KeyboardType.Email,
-        )
-        PlainField(
-            value = password,
-            onValueChange = { password = it },
-            placeholder = "密码",
-            masked = true,
-            keyboardType = KeyboardType.Password,
-        )
-        Spacer(Modifier.height(Space.xs))
-        PrimaryButton(
-            text = "登录",
-            onClick = { session.loginWithPassword(email, password) },
-            enabled = email.isNotBlank() && password.isNotEmpty(),
-            loading = session.busy,
-        )
-        Text(
-            "凭据保存在系统密钥库，明文密码不落盘。",
-            style = MaterialTheme.typography.labelSmall,
-            color = p.textTertiary,
-        )
-    }
-}
-
-@Composable
-private fun SsoCard(signIn: SignInController) {
+private fun SsoCard(signIn: SignInController, registrationFailed: Boolean, onRetryRegistration: () -> Unit) {
     val p = LocalRuyiPalette.current
     DshCard {
         Text("如意账号", style = MaterialTheme.typography.titleMedium, color = p.text)
@@ -344,11 +299,19 @@ private fun SsoCard(signIn: SignInController) {
                 GhostButton(text = "取消", onClick = signIn::cancel, modifier = Modifier.fillMaxWidth())
             }
 
-            is SignInPhase.SignedIn -> Text(
-                "如意已登录，正在向中继注册本机…",
-                style = MaterialTheme.typography.bodySmall,
-                color = p.textSecondary,
-            )
+            is SignInPhase.SignedIn -> if (registrationFailed) {
+                GhostButton(
+                    text = "重新用如意账号登录",
+                    onClick = { onRetryRegistration(); signIn.start() },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            } else {
+                Text(
+                    "如意已登录，正在向中继注册本机…",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = p.textSecondary,
+                )
+            }
 
             is SignInPhase.Failed -> {
                 InlineError(describeSignIn(phase.failure, phase.code))
@@ -362,8 +325,7 @@ private fun SsoCard(signIn: SignInController) {
  * 把 [RemoteSso.lastState] 的粗分类翻成人话。
  *
  * 关键是**指向同一件事**：恢复登录只有一条路 —— 回如意 AI 用如意账号登录一次，这里
- * 会自动重新注册。不要写成「在这里登录」：这一屏没有如意账号入口，那会把用户引到
- * 配对码/账号密码那条岔路，等于制造第二个登录。
+ * 会自动重新注册。宿主入口直接打开如意登录，不再引导中继账号密码。
  */
 private fun ssoStateText(state: String): String = when (state) {
     "signed_out" -> "已随如意 AI 退出而清除本机登录。回到如意 AI 用如意账号登录一次，这里会自动恢复。"

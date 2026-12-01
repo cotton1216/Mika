@@ -13,7 +13,7 @@ sealed interface Screen {
     /** 未登录时的唯一入口。 */
     data object Connect : Screen
 
-    /** 次级登录方式：账号密码 / 如意 SSO。 */
+    /** 独立应用的如意账号登录页。 */
     data object AltSignIn : Screen
 
     /**
